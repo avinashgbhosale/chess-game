@@ -127,6 +127,11 @@ STYLES: dict[str, dict] = {
             "pawn_structure": 0.6, "passed_pawns": 1.0, "king_shield": 0.7,
             "king_attack": 2.5, "bishop_pair": 1.0, "rook_files": 1.4,
         },
+        # Weights on ATTACK_FEATURES (below), which only this style uses.
+        "attack_weights": {
+            "mobility": 0.3, "king_danger": 1.0, "king_lines": 1.0,
+            "pawn_storm": 1.0, "development": 1.0,
+        },
     },
     "positional": {
         "label": "Positional",
@@ -234,7 +239,168 @@ def features(board: chess.Board) -> dict[str, float]:
 
 def evaluate(board: chess.Board, style: str = DEFAULT_STYLE) -> int:
     """Score in centipawns from the point of view of the side to move."""
+    if "attack_weights" in STYLES[style]:
+        return _evaluate_attacking(board, style)
     weights = STYLES[style]["weights"]
     values = features(board)
     score = sum(weights[name] * values[name] for name in FEATURES)
     return int(score if board.turn == chess.WHITE else -score)
+
+
+# ---------------------------------------------------------------------------
+# Attacking play. These features are only computed for a style that has an
+# "attack_weights" entry (the aggressive style); other styles never pay for them.
+# ---------------------------------------------------------------------------
+
+ATTACK_FEATURES = (
+    "mobility",      # squares the pieces can go to: activity, the raw material of an initiative
+    "king_danger",   # pieces bearing on the enemy king, growing faster than linearly with their number
+    "king_lines",    # open and half-open files in front of the enemy king, more so with a rook or queen on them
+    "pawn_storm",    # pawns advancing on the enemy king when the kings are on opposite wings
+    "development",   # minor pieces still at home lose time
+)
+
+_MAX_ATTACK_UNITS = 24
+_HOME_MINORS = {
+    chess.WHITE: chess.BB_B1 | chess.BB_C1 | chess.BB_F1 | chess.BB_G1,
+    chess.BLACK: chess.BB_B8 | chess.BB_C8 | chess.BB_F8 | chess.BB_G8,
+}
+
+
+def _king_zone(king: chess.Square, attacker: chess.Color) -> int:
+    """The king, the squares next to it, and one more row on the attacker's side."""
+    ring = chess.BB_KING_ATTACKS[king] | chess.BB_SQUARES[king]
+    toward = (ring >> 8) if attacker == chess.WHITE else (ring << 8) & chess.BB_ALL
+    return ring | toward
+
+
+# KING_ZONES[attacker][enemy king square]
+KING_ZONES = [[_king_zone(sq, color) for sq in chess.SQUARES] for color in (chess.BLACK, chess.WHITE)]
+
+
+def _attack_side(board: chess.Board, color: chess.Color, endgame: bool) -> tuple[float, float, float, float, float]:
+    """ATTACK_FEATURES, in order, for `color` attacking the other king."""
+    own = board.occupied_co[color]
+    occupied = board.occupied
+    free = ~own
+    enemy_king = board.king(not color)
+    attacking = enemy_king is not None and not endgame
+    zone = KING_ZONES[color][enemy_king] if attacking else 0
+
+    mobility = 0
+    units = 0
+    attackers = 0
+    for sq in chess.scan_forward(board.knights & own):
+        reach = chess.BB_KNIGHT_ATTACKS[sq]
+        mobility += 4 * chess.popcount(reach & free)
+        hits = reach & zone
+        if hits:
+            attackers += 1
+            units += 2 + chess.popcount(hits)
+    for sq in chess.scan_forward(board.bishops & own):
+        reach = chess.BB_DIAG_ATTACKS[sq][chess.BB_DIAG_MASKS[sq] & occupied]
+        mobility += 4 * chess.popcount(reach & free)
+        hits = reach & zone
+        if hits:
+            attackers += 1
+            units += 2 + chess.popcount(hits)
+    for sq in chess.scan_forward(board.rooks & own):
+        reach = (chess.BB_RANK_ATTACKS[sq][chess.BB_RANK_MASKS[sq] & occupied]
+                 | chess.BB_FILE_ATTACKS[sq][chess.BB_FILE_MASKS[sq] & occupied])
+        mobility += 2 * chess.popcount(reach & free)
+        hits = reach & zone
+        if hits:
+            attackers += 1
+            units += 3 + chess.popcount(hits)
+    queens = board.queens & own
+    for sq in chess.scan_forward(queens):
+        reach = (chess.BB_DIAG_ATTACKS[sq][chess.BB_DIAG_MASKS[sq] & occupied]
+                 | chess.BB_RANK_ATTACKS[sq][chess.BB_RANK_MASKS[sq] & occupied]
+                 | chess.BB_FILE_ATTACKS[sq][chess.BB_FILE_MASKS[sq] & occupied])
+        mobility += chess.popcount(reach & free)
+        hits = reach & zone
+        if hits:
+            attackers += 1
+            units += 5 + chess.popcount(hits)
+    if not attacking:
+        return mobility, 0, 0, 0, 0
+
+    own_pawns = board.pawns & own
+    enemy_pawns = board.pawns & board.occupied_co[not color]
+    heavy = (board.rooks | board.queens) & own
+    king_file = chess.square_file(enemy_king)
+    lines = 0
+    storm = 0
+    own_king = board.king(color)
+    storming = own_king is not None and abs(chess.square_file(own_king) - king_file) >= 3
+    for file in range(max(0, king_file - 1), min(7, king_file + 1) + 1):
+        mask = FILE_MASKS[file]
+        if not enemy_pawns & mask:
+            lines += 8
+        if not own_pawns & mask:
+            lines += 6
+            if heavy & mask:
+                lines += 12
+        elif storming:
+            for sq in chess.scan_forward(own_pawns & mask):
+                advance = (chess.square_rank(sq) if color == chess.WHITE else 7 - chess.square_rank(sq)) - 3
+                if advance > 0:
+                    storm += 6 * advance
+
+    # A king still in the middle is a target in itself.
+    if 3 <= king_file <= 4:
+        units += 3
+    if not queens:
+        units //= 2
+    units = min(units, _MAX_ATTACK_UNITS)
+    danger = units * units / 4 if attackers >= 2 else units * units / 12
+
+    minors = (board.knights | board.bishops) & own
+    development = -10 * chess.popcount(minors & _HOME_MINORS[color])
+    return mobility, danger, lines, storm, development
+
+
+def attack_features(board: chess.Board) -> dict[str, float]:
+    """Attack feature values for White minus the same values for Black."""
+    endgame = _endgame(board)
+    white = _attack_side(board, chess.WHITE, endgame)
+    black = _attack_side(board, chess.BLACK, endgame)
+    return {name: w - b for name, w, b in zip(ATTACK_FEATURES, white, black)}
+
+
+def attack_score(board: chess.Board, weights: dict[str, float]) -> float:
+    """Weighted attack features from White's point of view."""
+    endgame = _endgame(board)
+    white = _attack_side(board, chess.WHITE, endgame)
+    black = _attack_side(board, chess.BLACK, endgame)
+    return sum(weights[name] * (w - b) for name, w, b in zip(ATTACK_FEATURES, white, black))
+
+
+# The attack features make this evaluation slower than the plain one, and a search that runs
+# out of time plays a shallower move. Remembering scores of positions already seen (the same
+# position is reached again by other move orders and at the next search depth) pays that back.
+_ATTACK_CACHE: dict[tuple, int] = {}
+_ATTACK_CACHE_SIZE = 50_000
+
+
+def clear_attack_cache() -> None:
+    """Forget remembered scores; needed only after changing a style's weights."""
+    _ATTACK_CACHE.clear()
+
+
+def _evaluate_attacking(board: chess.Board, style: str) -> int:
+    """`evaluate` for a style with attack weights: the base features plus the attack features."""
+    key = (style, board._transposition_key())
+    cached = _ATTACK_CACHE.get(key)
+    if cached is not None:
+        return cached
+    entry = STYLES[style]
+    weights = entry["weights"]
+    values = features(board)
+    score = sum(weights[name] * values[name] for name in FEATURES)
+    score += attack_score(board, entry["attack_weights"])
+    result = int(score if board.turn == chess.WHITE else -score)
+    if len(_ATTACK_CACHE) >= _ATTACK_CACHE_SIZE:
+        _ATTACK_CACHE.clear()
+    _ATTACK_CACHE[key] = result
+    return result
