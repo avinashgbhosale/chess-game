@@ -31,11 +31,11 @@ export default function SetupDialog({ open, options, busy, canCancel, onCancel, 
   }
 
   return (
-    <Dialog open={open} onClose={canCancel ? onCancel : undefined} fullWidth maxWidth="xs">
+    <Dialog open={open} onClose={canCancel ? onCancel : undefined} fullWidth maxWidth="xs" slotProps={{ paper: { sx: { mx: 1.5, width: 'calc(100% - 24px)' } } }}>
       <DialogTitle>New game</DialogTitle>
       <DialogContent>
         <Stack spacing={3} sx={{ pt: 1 }}>
-          <ToggleButtonGroup exclusive fullWidth color="primary" value={mode} onChange={(_, value) => value && setMode(value)}>
+          <ToggleButtonGroup exclusive fullWidth color="primary" value={mode} sx={{ '& .MuiToggleButton-root': { px: 1, minWidth: 0, flexWrap: 'wrap' } }} onChange={(_, value) => value && setMode(value)}>
             <ToggleButton value="pvp">
               <PeopleIcon sx={{ mr: 1 }} /> Two players
             </ToggleButton>

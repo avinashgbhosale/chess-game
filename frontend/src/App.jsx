@@ -7,6 +7,7 @@ import Chip from '@mui/material/Chip'
 import CircularProgress from '@mui/material/CircularProgress'
 import Container from '@mui/material/Container'
 import Dialog from '@mui/material/Dialog'
+import DialogActions from '@mui/material/DialogActions'
 import DialogContent from '@mui/material/DialogContent'
 import DialogTitle from '@mui/material/DialogTitle'
 import IconButton from '@mui/material/IconButton'
@@ -87,6 +88,7 @@ export default function App() {
   const [error, setError] = useState('')
   const [flipped, setFlipped] = useState(false)
   const [promotion, setPromotion] = useState(null)
+  const [confirmResign, setConfirmResign] = useState(false)
   const historyEnd = useRef(null)
 
   useEffect(() => {
@@ -252,7 +254,7 @@ export default function App() {
                     color="error"
                     startIcon={<FlagIcon />}
                     disabled={busy || over || game.computers_turn}
-                    onClick={() => run(() => api.resignGame(game.id))}
+                    onClick={() => setConfirmResign(true)}
                   >
                     Resign
                   </Button>
@@ -306,7 +308,7 @@ export default function App() {
       <Dialog open={Boolean(promotion)} onClose={() => setPromotion(null)}>
         <DialogTitle>Promote pawn to</DialogTitle>
         <DialogContent>
-          <Stack direction="row" spacing={1}>
+          <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 64px))', gap: 1 }}>
             {['q', 'r', 'b', 'n'].map((symbol) => (
               <Button
                 key={symbol}
@@ -317,15 +319,32 @@ export default function App() {
                   setPromotion(null)
                   run(() => api.makeMove(game.id, from, to, symbol))
                 }}
-                sx={{ minWidth: 64, height: 64, bgcolor: '#b9c99d', '&:hover': { bgcolor: '#a9bd87' } }}
+                sx={{ minWidth: 0, p: 0, aspectRatio: '1', bgcolor: '#b9c99d', '&:hover': { bgcolor: '#a9bd87' } }}
               >
-                <Box component="span" sx={{ ...pieceSx(game?.turn === 'white'), fontSize: 40 }}>
+                <Box component="span" sx={{ ...pieceSx(game?.turn === 'white'), fontSize: 'clamp(26px, 9vw, 40px)' }}>
                   {GLYPHS[symbol]}
                 </Box>
               </Button>
             ))}
-          </Stack>
+          </Box>
         </DialogContent>
+      </Dialog>
+
+      <Dialog open={confirmResign} onClose={() => setConfirmResign(false)}>
+        <DialogTitle>Resign this game?</DialogTitle>
+        <DialogActions>
+          <Button onClick={() => setConfirmResign(false)}>Keep playing</Button>
+          <Button
+            color="error"
+            variant="contained"
+            onClick={() => {
+              setConfirmResign(false)
+              run(() => api.resignGame(game.id))
+            }}
+          >
+            Resign
+          </Button>
+        </DialogActions>
       </Dialog>
 
       <Snackbar open={Boolean(error)} autoHideDuration={6000} onClose={() => setError('')} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}>
