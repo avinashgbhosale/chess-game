@@ -141,9 +141,9 @@ STYLES: dict[str, dict] = {
         "label": "Defensive",
         "description": "Keeps its king safe and avoids weaknesses.",
         "weights": {
-            "material": 1.05, "placement": 0.9, "king_placement": 1.3, "center": 0.9,
-            "pawn_structure": 1.5, "passed_pawns": 1.0, "king_shield": 2.5,
-            "king_attack": 0.5, "bishop_pair": 1.0, "rook_files": 0.9,
+            "material": 1.0, "placement": 1.0, "king_placement": 1.2, "center": 1.0,
+            "pawn_structure": 1.5, "passed_pawns": 1.0, "king_shield": 2.2,
+            "king_attack": 0.6, "bishop_pair": 1.0, "rook_files": 0.9,
         },
     },
 }
