@@ -1,0 +1,2 @@
+# Needed only to train the learned evaluation (python -m training.train); the app runs without it.
+numpy==2.2.6

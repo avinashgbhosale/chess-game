@@ -146,6 +146,13 @@ STYLES: dict[str, dict] = {
             "king_attack": 0.5, "bishop_pair": 1.0, "rook_files": 0.9,
         },
     },
+    # Played with the trained model in app/ml (see engine.style_evaluator). These weights are
+    # the fallback when the model's weights file cannot be loaded.
+    "learned": {
+        "label": "Learned",
+        "description": "Uses an evaluation trained from the engine's own games.",
+        "weights": {name: 1.0 for name in FEATURES},
+    },
 }
 DEFAULT_STYLE = "balanced"
 

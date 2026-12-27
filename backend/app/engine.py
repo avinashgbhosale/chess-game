@@ -9,9 +9,17 @@ from typing import Callable
 import chess
 
 from .evaluation import DEFAULT_STYLE, PIECE_VALUES, evaluate
+from .ml import learned_evaluator
 
 MATE = 100_000
 Evaluator = Callable[[chess.Board], int]
+LEARNED_STYLE = "learned"
+
+
+def style_evaluator(style: str) -> Evaluator:
+    """The evaluation a style plays with: the trained model for "learned", else the hand-written one."""
+    learned = learned_evaluator() if style == LEARNED_STYLE else None
+    return learned or (lambda board: evaluate(board, style))
 
 
 @dataclass(frozen=True)
@@ -162,7 +170,7 @@ def choose_move(
     if settings.blunder and rng.random() < settings.blunder:
         return rng.choice(moves)
 
-    evaluator = evaluator or (lambda b: evaluate(b, style))
+    evaluator = evaluator or style_evaluator(style)
     board = board.copy()
     searcher = Searcher(evaluator, time.monotonic() + settings.seconds)
 
