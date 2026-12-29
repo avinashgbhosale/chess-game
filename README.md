@@ -3,7 +3,7 @@
 A chess game with a Python backend and a React + MUI interface.
 
 - **Two players** take turns on the same screen.
-- **Against the computer** you pick the difficulty (Beginner, Easy, Medium, Hard, Expert), the computer's playing style (Balanced, Aggressive, Positional, Defensive) and your colour before the game starts.
+- **Against the computer** you pick the difficulty (Beginner, Easy, Medium, Hard, Expert), the computer's playing style (Balanced, Aggressive, Positional, Defensive, or Learned, which uses an evaluation trained from the engine's own games; see `backend/training/README.md`) and your colour before the game starts.
 - All the rules are enforced: castling, en passant, promotion, check, checkmate, stalemate and the draw rules.
 - Legal moves are shown when you pick up a piece. You can click or drag, undo, resign and flip the board. A game survives a page reload.
 
