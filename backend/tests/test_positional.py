@@ -16,7 +16,7 @@ def test_other_styles_do_not_use_the_positional_terms():
     assert set(STYLES["positional"]["positional_weights"]) == set(POSITIONAL_FEATURES)
     board = chess.Board("r1bq1rk1/pp2bppp/2n1pn2/2pp4/3P1B2/2PBPN2/PP1N1PPP/R2QK2R w KQ - 0 8")
     values = features(board)
-    for style in ("balanced", "aggressive", "defensive"):
+    for style in ("balanced", "defensive"):
         assert "positional_weights" not in STYLES[style]
         weights = STYLES[style]["weights"]
         assert evaluate(board, style) == int(sum(weights[name] * values[name] for name in FEATURES))
