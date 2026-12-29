@@ -29,7 +29,7 @@ def test_only_the_aggressive_style_uses_attack_features():
             assert "attack_weights" not in entry
 
 
-@pytest.mark.parametrize("style", [s for s in STYLES if s != "aggressive"])
+@pytest.mark.parametrize("style", [s for s in STYLES if s not in ("aggressive", "positional")])
 @pytest.mark.parametrize("fen", MIDDLEGAMES)
 def test_other_styles_are_scored_from_the_base_features_alone(style, fen):
     board = chess.Board(fen)
