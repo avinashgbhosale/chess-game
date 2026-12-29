@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import chess
 
+from .positional import POSITIONAL_FEATURES, positional_score
+
 PIECE_VALUES = {
     chess.PAWN: 100,
     chess.KNIGHT: 320,
@@ -132,9 +134,15 @@ STYLES: dict[str, dict] = {
         "label": "Positional",
         "description": "Builds a healthy pawn structure and squeezes slowly.",
         "weights": {
-            "material": 1.0, "placement": 1.2, "king_placement": 1.0, "center": 1.4,
-            "pawn_structure": 2.0, "passed_pawns": 1.6, "king_shield": 1.2,
-            "king_attack": 0.7, "bishop_pair": 1.6, "rook_files": 1.5,
+            "material": 1.0, "placement": 1.0, "king_placement": 1.0, "center": 1.0,
+            "pawn_structure": 1.5, "passed_pawns": 1.2, "king_shield": 1.2,
+            "king_attack": 0.8, "bishop_pair": 1.8, "rook_files": 1.2,
+        },
+        # Terms from app/positional.py; only a style that lists them pays for them.
+        "positional_weights": {
+            "outposts": 1.0, "backward_pawns": 1.0, "connected_pawns": 1.0,
+            "pawn_islands": 1.0, "space": 1.0, "bad_bishop": 1.0, "mobility": 1.0,
+            "blockade": 1.0, "rook_seventh": 1.0,
         },
     },
     "defensive": {
@@ -232,9 +240,26 @@ def features(board: chess.Board) -> dict[str, float]:
     return {name: white[name] - black[name] for name in FEATURES}
 
 
+_positional_weights: dict[str, tuple[float, ...] | None] = {}
+
+
+def _positional_weights_for(style: str) -> tuple[float, ...] | None:
+    """The style's weights for app/positional.py in feature order, or None if it has none."""
+    try:
+        return _positional_weights[style]
+    except KeyError:
+        extra = STYLES[style].get("positional_weights")
+        weights = tuple(extra.get(name, 0.0) for name in POSITIONAL_FEATURES) if extra else None
+        _positional_weights[style] = weights
+        return weights
+
+
 def evaluate(board: chess.Board, style: str = DEFAULT_STYLE) -> int:
     """Score in centipawns from the point of view of the side to move."""
     weights = STYLES[style]["weights"]
     values = features(board)
     score = sum(weights[name] * values[name] for name in FEATURES)
+    extra = _positional_weights_for(style)
+    if extra is not None:
+        score += positional_score(board, extra)
     return int(score if board.turn == chess.WHITE else -score)
