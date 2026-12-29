@@ -8,6 +8,7 @@ from typing import Callable
 
 import chess
 
+from .defensive import evaluate_defensive
 from .evaluation import DEFAULT_STYLE, PIECE_VALUES, evaluate
 
 MATE = 100_000
@@ -162,6 +163,9 @@ def choose_move(
     if settings.blunder and rng.random() < settings.blunder:
         return rng.choice(moves)
 
+    if evaluator is None and style == "defensive":
+        computer = board.turn
+        evaluator = lambda b: evaluate_defensive(b, computer)
     evaluator = evaluator or (lambda b: evaluate(b, style))
     board = board.copy()
     searcher = Searcher(evaluator, time.monotonic() + settings.seconds)
